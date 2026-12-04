@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>My Nutrient Tracker</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#4a6b45"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Nutrients">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f7f0e4;--card:#fffaf0;--ink:#2b2a26;--mut:#6f6a5e;--pri:#4a6b45;--chip:#e2e5d3;--ok:#4a6b45;--warn:#d49a2a;--bad:#c0504a;--line:#e6dcc8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1f211c;--card:#2a2d26;--ink:#efeadd;--mut:#a8a392;--pri:#9fc197;--chip:#3a4034;--ok:#8fbf86;--warn:#e3b04b;--bad:#e1766f;--line:#3d4136;color-scheme:dark}}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:80px}
+main{max-width:560px;margin:0 auto;padding:12px 16px}
+h1{font-size:22px;margin:8px 0}h2{font-size:17px;margin:18px 0 8px}
+.card{background:var(--card);border-radius:18px;padding:14px;margin:10px 0;border:1px solid var(--line)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mut{color:var(--mut);font-size:13px}
+.bar{height:9px;border-radius:6px;background:var(--chip);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;border-radius:6px}
+button,select,input{font:inherit;color:var(--ink)}
+button{background:var(--chip);border:0;border-radius:12px;padding:9px 14px;cursor:pointer}
+button.p{background:var(--pri);color:var(--bg);font-weight:600}
+button.l{background:none;color:var(--pri);padding:6px}
+input,select{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px;width:100%}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;border-radius:0;background:none;padding:14px 4px;color:var(--mut)}nav button.on{color:var(--pri);font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{padding:8px 12px;border-radius:12px;background:var(--chip);cursor:pointer;user-select:none}.chip.off{opacity:.45}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.q{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.note{font-size:12.5px;color:var(--mut);text-align:center;margin:18px 8px}
+</style></head><body><main id="app"></main>
+<nav><button data-t="today">Today</button><button data-t="foods">Foods</button><button data-t="recipes">Recipes</button><button data-t="summary">Summary</button><button data-t="targets">Targets</button></nav>
+<script>
+const DEF=[
+{id:"calories",name:"Calories",unit:"kcal",target:2000,type:"limit",show:true},
+{id:"protein",name:"Protein",unit:"g",target:60,type:"limit",show:true},
+{id:"carbs",name:"Carbs",unit:"g",target:240,type:"limit",show:true},
+{id:"fat",name:"Fat",unit:"g",target:60,type:"limit",show:true},
+{id:"fiber",name:"Fiber",unit:"g",target:25,type:"goal",show:true},
+{id:"sodium",name:"Sodium",unit:"mg",target:2000,type:"limit",show:true},
+{id:"potassium",name:"Potassium",unit:"mg",target:2000,type:"limit",show:true},
+{id:"phosphorus",name:"Phosphorus",unit:"mg",target:800,type:"limit",show:true},
+{id:"fluid",name:"Fluid",unit:"ml",target:1500,type:"limit",show:true}];
+const IDS=DEF.map(n=>n.id);
+const mk=(name,serv,a)=>({name,serv,v:Object.fromEntries(IDS.map((k,i)=>[k,a[i]]))});
+// order: calories, protein, carbs, fat, fiber, sodium, potassium, phosphorus, fluid (approximate values)
+const BUILTIN=[
+mk("White rice, cooked","1 cup",[205,4.3,45,.4,.6,2,55,68,0]),
+mk("Egg","1 large",[72,6.3,.4,4.8,0,71,69,99,0]),
+mk("White bread","1 slice",[75,2.6,14,1,.8,142,37,30,0]),
+mk("Chicken breast, cooked","100 g",[165,31,0,3.6,0,74,256,228,0]),
+mk("Apple","1 medium",[95,.5,25,.3,4.4,2,195,20,0]),
+mk("Pasta, cooked","1 cup",[220,8,43,1.3,2.5,1,63,189,0]),
+mk("Cauliflower, cooked","1 cup",[29,2.3,5.1,.6,2.9,19,176,40,0]),
+mk("Olive oil","1 tbsp",[119,0,0,13.5,0,0,0,0,0]),
+mk("Milk","1 cup",[103,8,12,2.4,0,107,366,232,240]),
+mk("Tea, plain","1 cup",[2,0,.7,0,0,7,88,2,240]),
+mk("Water","250 ml",[0,0,0,0,0,0,0,0,250]),
+mk("Roti / चपाती","1 medium",[104,3.1,18,2.6,2.7,119,86,96,0]),
+mk("Dal / दाल, cooked","1 katori",[150,9,22,3,5,230,340,140,0]),
+mk("Plain rice / चावल","1 katori",[170,3.5,37,.3,.5,2,45,56,0]),
+mk("Paneer / पनीर","50 g",[133,9,1.2,10,0,9,40,100,0]),
+mk("Curd / दही","1 katori",[60,3.5,4.7,3.3,0,46,155,95,0]),
+mk("Aloo sabzi / आलू सब्ज़ी","1 katori",[130,2.5,20,5,2.5,250,450,50,0]),
+mk("Idli / इडली","1 piece",[58,2,12,.4,.7,120,45,30,0]),
+mk("Dosa / डोसा, plain","1 piece",[133,2.7,19,4.9,1,170,75,50,0]),
+mk("Poha / पोहा","1 plate",[250,5,40,8,2.5,300,200,90,0]),
+mk("Upma / उपमा","1 katori",[200,5,30,7,2,350,100,70,0]),
+mk("Paratha / पराठा","1 plain",[260,5,36,10,3,250,100,90,0]),
+mk("Chai / चाय with milk","1 cup",[90,3,12,3,0,40,150,90,150]),
+mk("Banana / केला","1 medium",[105,1.3,27,.4,3.1,1,422,26,0]),
+mk("Papaya / पपीता","1 cup",[62,.7,16,.4,2.5,12,264,15,0]),
+mk("Cucumber / खीरा","1 cup",[16,.7,3.8,.1,.5,2,152,24,0]),
+mk("Egg white / अंडे का सफेद","1 large",[17,3.6,.2,0,0,55,54,5,0]),
+mk("Moong cheela / चीला","1 piece",[120,6,14,4,2,150,150,80,0]),
+mk("Chicken biryani","1 plate",[350,16,42,12,2,600,300,180,0]),
+mk("Rajma curry / राजमा","1 katori",[150,8,22,3,6,280,400,130,0]),
+mk("Chole / छोले","1 katori",[210,10,30,6,8,300,380,170,0]),
+mk("Sambar / सांभर","1 katori",[90,4,13,2,3,350,300,80,0]),
+mk("Khichdi / खिचड़ी","1 katori",[150,5,26,3,2,300,200,90,0]),
+mk("Samosa / समोसा","1 piece",[260,4,28,15,2,260,200,60,0]),
+mk("Pizza","1 slice",[285,12,36,10,2.5,640,185,200,0]),
+mk("Burger","1 burger",[300,15,30,13,1.5,560,250,150,0]),
+mk("French fries","1 medium",[365,4,48,17,4,250,730,110,0]),
+mk("Veg sandwich","1 sandwich",[250,8,36,8,3,500,250,110,0]),
+mk("Instant noodles","1 pack",[380,8,52,14,2,1000,150,100,0]),
+mk("Naan / नान","1 piece",[260,9,45,5,2,420,120,110,0]),
+mk("Chicken curry","1 katori",[220,18,6,14,1,450,300,180,0]),
+mk("Mutton curry","1 katori",[250,20,5,17,1,400,300,190,0]),
+mk("Fish, cooked","100 g",[140,24,0,4,0,90,380,250,0]),
+mk("Omelette","1 egg",[93,6.3,.4,7,0,95,70,100,0]),
+mk("Tofu","100 g",[76,8,1.9,4.8,.3,7,121,97,0]),
+mk("Cheese slice","1 slice",[70,4,.5,5.5,0,200,30,100,0]),
+mk("Oats, cooked","1 cup",[166,5.9,28,3.6,4,9,164,180,0]),
+mk("Cornflakes","1 cup",[100,2,24,.2,.8,200,30,10,0]),
+mk("Potato, boiled / आलू","1 medium",[130,3,30,.2,2.5,10,610,70,0]),
+mk("Tomato / टमाटर","1 medium",[22,1.1,4.8,.2,1.5,6,292,30,0]),
+mk("Onion / प्याज","1 medium",[44,1.2,10,.1,1.9,4,161,29,0]),
+mk("Carrot / गाजर","1 medium",[25,.6,6,.1,1.7,42,195,32,0]),
+mk("Spinach / पालक, cooked","1 cup",[41,5.3,6.8,.5,4.3,126,839,101,0]),
+mk("Bhindi / भिंडी","1 katori",[70,2,8,3.5,3.5,10,300,60,0]),
+mk("Lauki sabzi / लौकी","1 katori",[60,1.5,7,3,1.5,150,200,30,0]),
+mk("Matar / मटर","1/2 cup",[62,4,11,.2,4.4,2,170,60,0]),
+mk("Orange / संतरा","1 medium",[62,1.2,15,.2,3.1,0,237,18,0]),
+mk("Mango / आम","1 cup",[100,1.4,25,.6,2.6,2,277,23,0]),
+mk("Grapes / अंगूर","1 cup",[104,1,27,.2,1.4,3,288,30,0]),
+mk("Pomegranate / अनार","1/2 cup",[72,1.5,16,1,3.5,4,205,51,0]),
+mk("Watermelon / तरबूज","1 cup",[46,.9,11.5,.2,.6,2,170,17,0]),
+mk("Guava / अमरूद","1 medium",[37,1.4,8,.5,3,1,200,20,0]),
+mk("Almonds / बादाम","10 pieces",[70,2.6,2.5,6,1.4,0,100,50,0]),
+mk("Peanuts / मूंगफली","30 g",[170,7.7,4.8,14.7,2.5,5,200,100,0]),
+mk("Ghee / घी","1 tsp",[45,0,0,5,0,0,0,0,0]),
+mk("Butter / मक्खन","1 tsp",[34,0,0,3.8,0,30,1,1,0]),
+mk("Sugar / चीनी","1 tsp",[16,0,4,0,0,0,0,0,0]),
+mk("Biscuit","1 piece",[45,.6,7,1.7,.2,35,15,10,0]),
+mk("Gulab jamun","1 piece",[150,2,22,6,.2,20,50,40,0]),
+mk("Ice cream","1/2 cup",[137,2.3,16,7.3,.5,53,131,70,0]),
+mk("Coffee with milk","1 cup",[60,2,6,2.5,0,30,200,60,200]),
+mk("Coconut water / नारियल पानी","1 glass",[46,1.7,9,.5,2.6,252,600,48,240]),
+mk("Lassi / लस्सी","1 glass",[150,6,20,5,0,100,300,170,240]),
+mk("Buttermilk / छाछ","1 glass",[40,2,5,1,0,200,130,80,240]),
+mk("Orange juice","1 glass",[112,1.7,26,.5,.5,2,496,42,240]),
+mk("Cold drink / soda","1 can",[140,0,39,0,0,45,0,0,330])];
+let S={nutrients:DEF.map(n=>({...n})),foods:[],log:{}};
+const SEED={"nutrients":[{"id":"calories","name":"Calories","unit":"kcal","target":2000,"type":"limit","show":true},{"id":"protein","name":"Protein","unit":"g","target":40,"type":"limit","show":true},{"id":"carbs","name":"Carbs","unit":"g","target":240,"type":"limit","show":true},{"id":"fat","name":"Fat","unit":"g","target":60,"type":"limit","show":true},{"id":"fiber","name":"Fiber","unit":"g","target":30,"type":"goal","show":true},{"id":"sodium","name":"Sodium","unit":"mg","target":2000,"type":"limit","show":true},{"id":"potassium","name":"Potassium","unit":"mg","target":2000,"type":"limit","show":true},{"id":"phosphorus","name":"Phosphorus","unit":"mg","target":700,"type":"limit","show":true},{"id":"c1796365357239","name":"Vitamin d3","unit":"600 iu","target":600,"type":"limit","show":true},{"id":"c1796365531293","name":"Calcium","unit":"1000 mg","target":1000,"type":"limit","show":true},{"id":"c1796367317365","name":"Water","unit":"2000 ml","target":2000,"type":"limit","show":true}],"foods":[],"log":{"2026-12-04":[{"name":"The Health Factory multigrain bread (2 slices (about 60 g))","v":{"calories":150,"protein":6,"carbs":26,"fat":2.5,"fiber":4,"sodium":290,"potassium":120,"phosphorus":100,"fluid":0,"c1796365357239":0,"c1796365531293":50},"qty":0.5,"meal":"Meal"},{"name":"Water (1 glass (250 ml))","v":{"calories":0,"protein":0,"carbs":0,"fat":0,"fiber":0,"sodium":0,"potassium":0,"phosphorus":0,"fluid":250,"c1796365357239":0,"c1796365531293":0,"c1796367317365":250},"qty":2,"meal":"Meal"},{"name":"Egg white / अंडे का सफेद","v":{"calories":17,"protein":3.6,"carbs":0.2,"fat":0,"fiber":0,"sodium":55,"potassium":54,"phosphorus":5,"fluid":0},"qty":1,"meal":"Breakfast"},{"name":"Roti (whole wheat chapati) (1 medium roti (about 40 g))","v":{"calories":120,"protein":3.5,"carbs":22,"fat":2.5,"fiber":3,"sodium":150,"potassium":110,"phosphorus":80,"c1796365357239":0,"c1796365531293":10,"c1796367317365":0,"fluid":0},"qty":3,"meal":"Meal"}]},"ts":1796386952203};
+try{const r=localStorage.getItem("nt1");if(r)S=JSON.parse(r)}catch(e){}
+try{if(!localStorage.getItem("ntseed")){const em=!Object.keys(S.log||{}).some(k=>(S.log[k]||[]).length);if(em){S=JSON.parse(JSON.stringify(SEED));window._seeded=1}localStorage.setItem("ntseed","1")}}catch(e){}
+S.foods=S.foods||[];S.log=S.log||{};if(!Array.isArray(S.nutrients)||!S.nutrients.length)S.nutrients=DEF.map(n=>({...n}));
+let dbDoc=null,dbT=null;
+const idb=()=>new Promise((res,rej)=>{const q=indexedDB.open("nt",1);q.onupgradeneeded=()=>q.result.createObjectStore("k");q.onsuccess=()=>res(q.result);q.onerror=rej});
+const idbSet=async v=>{try{const d=await idb();d.transaction("k","readwrite").objectStore("k").put(JSON.stringify(v),"s")}catch(e){}};
+const idbGet=async()=>{try{const d=await idb();return await new Promise(r=>{const q=d.transaction("k").objectStore("k").get("s");q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})}catch(e){return null}};
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+const save=()=>{S.ts=Date.now();try{localStorage.setItem("nt1",JSON.stringify(S))}catch(e){}idbSet(S);clearTimeout(dbT);dbT=setTimeout(()=>{if(dbDoc)dbDoc.set({json:JSON.stringify(S)}).catch(()=>{})},800)};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const iso=d=>{const x=new Date(d);return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")};
+let tab="today",day=iso(new Date()),adding=null,editFood=false;
+const entries=()=>S.log[day]||[];
+const total=id=>entries().reduce((s,e)=>s+(+e.v[id]||0)*e.qty,0);
+const r1=x=>Math.round(x*10)/10;
+function bar(n){const t=total(n.id),p=n.target?t/n.target:0;let c="var(--ok)";
+ if(n.type==="limit"){c=p>1?"var(--bad)":p>.8?"var(--warn)":"var(--ok)"}else{c=p>=1?"var(--ok)":"var(--warn)"}
+ return `<div class="card"><div class="row"><b>${esc(n.name)}</b><span><b>${r1(t)}</b> / ${n.target} ${esc(n.unit)}</span></div><div class="bar"><i style="width:${Math.min(100,p*100)}%;background:${c}"></i></div><div class="mut">${n.type==="limit"?(p>1?"Over limit by "+r1(t-n.target):r1(Math.max(0,n.target-t))+" left"):(p>=1?"Goal reached":r1(n.target-t)+" to go")} ${esc(n.unit)}</div></div>`}
+function today(){
+ const fl=S.nutrients.find(n=>n.id==="fluid");
+ let h=`<div class="row"><button id="pd">‹</button><h1>${day===iso(new Date())?"Today":day}</h1><button id="nd">›</button></div>`;
+ h+=dash();
+ if(fl)h+=`<div class="q"><span class="mut" style="width:100%">Quick add fluid</span>${[100,250,500].map(a=>`<button data-fl="${a}">+${a} ml</button>`).join("")}</div>`;
+ h+=`<button id="cy" style="width:100%;margin-top:10px">Copy yesterday's meals</button><h2>Logged</h2>`;
+ const es=entries();
+ h+=es.length?es.map((e,i)=>`<div class="card"><div class="row"><div><b>${esc(e.name)}</b><div class="mut">${esc(e.meal)} · ${Math.round((+e.v.calories||0)*e.qty)} kcal</div><div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">${S.nutrients.map((n,j)=>`<span style="font-size:12px;padding:3px 8px;border-radius:10px;background:${COL[j%9]}26">${esc(n.name)} <b>${r1((+e.v[n.id]||0)*e.qty)}</b>${esc(n.unit)}</span>`).join("")}</div></div><button class="l" data-del="${i}">Delete</button></div><div class="row" style="margin-top:8px;justify-content:flex-start"><button data-lq="${i}:-0.5">−</button><input type="number" step="0.25" min="0" value="${e.qty}" data-lqi="${i}" style="width:90px;text-align:center"><button data-lq="${i}:0.5">+</button><span class="mut">servings</span></div></div>`).join(""):`<div class="mut">Nothing logged yet. Open Foods to add something.</div>`;
+ h+=`<div class="note">Hidden nutrients are still tracked. Change what shows in Targets.</div>`;
+ return h}
+function foodCard(f,custom,i){return `<div class="card row"><div><b>${esc(f.name)}</b><div class="mut">${esc(f.serv)} · ${r1(f.v.calories||0)} kcal</div></div><div>${custom?`<button class="l" data-rm="${i}">Remove</button>`:""}<button class="p" data-add="${custom?"c":"b"}${i}">Add</button></div></div>`}
+function foods(){
+ let h=`<h1>Foods</h1>`;
+ if(adding){const f=adding.f;h+=`<div class="card"><b>${esc(f.name)}</b> <span class="mut">(${esc(f.serv)})</span><div class="grid" style="margin-top:10px"><div><label class="mut">Servings</label><input id="qty" type="number" step="0.25" value="1"></div><div><label class="mut">Meal</label><select id="meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option></select></div></div><div class="row" style="margin-top:12px"><button id="cx">Cancel</button><button class="p" id="ok">Log it</button></div></div>`;return h}
+ if(editFood){h+=`<div class="card"><b>New custom food</b><div class="grid" style="margin-top:10px"><div><label class="mut">Name</label><input id="fn"></div><div><label class="mut">Serving</label><input id="fs" placeholder="1 cup"></div>${S.nutrients.map(n=>`<div><label class="mut">${esc(n.name)} (${esc(n.unit)})</label><input type="number" step="any" data-nv="${n.id}"></div>`).join("")}</div><div class="row" style="margin-top:12px"><button id="cx2">Cancel</button><button class="p" id="sf">Save food</button><button class="p" id="sl">Save + log</button></div></div>`;return h}
+ h+=`<div class="card"><b>✨ Quick calculate</b><div class="mut" style="margin:4px 0 8px">Type what you ate (Hindi or English). Example: 2 roti, 1 katori dal, 1 glass milk</div><textarea id="aiq" rows="3" style="width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px;font:inherit"></textarea><button class="p" id="ai" style="width:100%;margin-top:8px">Calculate</button><button id="apb" style="width:100%;margin-top:6px">📷 Scan photo / barcode</button><input id="aph" type="file" accept="image/*" hidden><div id="aio" style="margin-top:8px"></div></div><button class="p" id="nf" style="width:100%">+ Create custom food</button><input id="q" placeholder="Search foods" style="margin-top:10px">`;
+ h+=`<div id="fl"></div>`;return h}
+function list(){const q=(document.getElementById("q")||{value:""}).value.toLowerCase().trim(),tk=q.split(/\s+/).filter(Boolean);
+ const a=S.foods.map((f,i)=>[f,1,i]).concat(BUILTIN.map((f,i)=>[f,0,i])).filter(x=>{const nm=x[0].name.toLowerCase();return tk.every(w=>nm.includes(w))});
+ document.getElementById("fl").innerHTML=(a.length?"":`<div class="card"><div class="mut">No food named “${esc(q)}” in your list.</div><button class="p" id="aisr" style="width:100%;margin-top:8px">✨ Estimate “${esc(q)}” with AI</button></div>`)+a.map(x=>foodCard(x[0],x[1],x[2])).join("")+`<div class="note">Built-in values are approximate. Check labels, or create your own foods.</div>`}
+function targets(){
+ let h=`<h1>Daily targets</h1>`;
+ h+=`<div class="card">${S.nutrients.map((n,i)=>`<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="row"><b>${esc(n.name)}</b><button class="l" data-rn="${i}">Remove</button></div><div class="grid"><input type="number" step="any" value="${n.target}" data-tg="${i}"><select data-ty="${i}"><option value="limit" ${n.type==="limit"?"selected":""}>Limit (stay under)</option><option value="goal" ${n.type==="goal"?"selected":""}>Goal (reach)</option></select></div><div class="mut">Unit: ${esc(n.unit)}</div></div>`).join("")}</div>`;
+ h+=`<h2>Show on home screen</h2><div class="mut" style="margin-bottom:8px">Hidden nutrients are still tracked.</div><div class="chips">${S.nutrients.map((n,i)=>`<span class="chip ${n.show?"":"off"}" data-sh="${i}">${n.show?"✓ ":""}${esc(n.name)}</span>`).join("")}</div>`;
+ h+=`<h2>Add custom nutrient</h2><div class="card"><div class="grid"><input id="cn" placeholder="Name (e.g. Calcium)"><input id="cu" placeholder="Unit (mg)"><input id="ct" type="number" step="any" placeholder="Daily target"><select id="cty"><option value="limit">Limit</option><option value="goal">Goal</option></select></div><button class="p" id="an" style="margin-top:10px;width:100%">Add nutrient</button></div>`;
+ h+=`<h2>Photo and AI (optional, free)</h2><div class="card"><div class="mut" style="margin-bottom:8px">The calculator, search and barcode scan work with no key. For meal-photo scan and AI recipes, paste a free Google Gemini API key from aistudio.google.com.</div><input id="gk" placeholder="Gemini API key" value="${esc(localStorage.getItem("ntkey")||"")}"><button class="p" id="gks" style="width:100%;margin-top:8px">Save key</button></div>`;
+ h+=`<div class="note">Suggested starting values, not a prescription. Your own targets should come from your clinician.</div><div style="text-align:center"><button class="l" id="rs">Reset to starting values</button></div>`;
+ return h}
+function render(){
+ document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===tab));
+ const a=document.getElementById("app");a.innerHTML=tab==="today"?today():tab==="foods"?foods():tab==="summary"?summary():tab==="recipes"?recipes():targets();
+ if(tab==="foods"&&!adding&&!editFood){list();document.getElementById("q").oninput=list;showAI()}
+ {const k=tab+day+!!adding+editFood;window.scrollTo(0,k===window._lk?scrollY:0);window._lk=k}}
+function put(name,v,qty,meal){(S.log[day]=S.log[day]||[]).push({name,v,qty,meal});save()}
+document.addEventListener("click",ev=>{const t=ev.target,d=t.dataset||{};
+ if(d.t){tab=d.t;adding=null;editFood=false;return render()}
+ if(t.id==="pd"||t.id==="nd"){const x=new Date(day+"T12:00:00");x.setDate(x.getDate()+(t.id==="pd"?-1:1));day=iso(x);return render()}
+ if(d.fl){const f=BUILTIN[10];put("Fluid",{...f.v,fluid:+d.fl},1,"Drink");return render()}
+ if(d.del!==undefined){S.log[day].splice(+d.del,1);save();return render()}
+ if(d.add){const f=d.add[0]==="c"?S.foods[+d.add.slice(1)]:BUILTIN[+d.add.slice(1)];adding={f};return render()}
+ if(t.id==="cx"){adding=null;return render()}
+ if(t.id==="ok"){const q=parseFloat(document.getElementById("qty").value)||1;put(adding.f.name,adding.f.v,q,document.getElementById("meal").value);adding=null;tab="today";return render()}
+ if(d.rm!==undefined){S.foods.splice(+d.rm,1);save();return render()}
+ if(t.id==="apb"){openCam();return}
+ if(t.id==="camx"){closeCam();return}
+ if(t.id==="camg"){closeCam();document.getElementById("aph").click();return}
+ if(t.id==="cams"){snap();return}
+ if(d.day){day=d.day;tab="today";return render()}
+ if(d.rl!==undefined){const r=RECIPES[+d.rl];put(r.n,r.v,1,"Meal");tab="today";return render()}
+ if(d.rla!==undefined){const r=recAI[+d.rla];put(r.name,r.v,1,"Meal");tab="today";return render()}
+ if(t.id==="rai"){runRec();return}
+ if(t.id==="cy"){const p=new Date(day+"T12:00:00");p.setDate(p.getDate()-1);(S.log[iso(p)]||[]).forEach(e=>put(e.name,e.v,e.qty,e.meal));return render()}
+ if(t.id==="exp"){doExport();return}
+ if(t.id==="rst"){const m=document.getElementById("bkm");try{const o=JSON.parse(document.getElementById("bkt").value);if(!o.nutrients||!o.log)throw 0;S=o;S.foods=S.foods||[];save();m.textContent="Restored ✓"}catch(e){m.textContent="That backup text is not valid."}return}
+ if(t.id==="gks"){const v=document.getElementById("gk").value.trim();try{v?localStorage.setItem("ntkey",v):localStorage.removeItem("ntkey")}catch(e){}t.textContent="Saved ✓";return}
+ if(t.id==="aisr"){document.getElementById("aiq").value=document.getElementById("q").value;window.scrollTo(0,0);runAI();return}
+ if(t.id==="ai"){runAI();return}
+ if(t.id==="aisv"){aiRes.forEach(x=>S.foods.push({name:x.name,serv:"AI estimate",v:x.v}));save();t.textContent="Saved ✓";return}
+ if(d.aq){const p=d.aq.split(":"),x=aiRes[+p[0]];x.qty=Math.max(0,r1(x.qty+ +p[1]));return showAI()}
+ if(d.ax!==undefined){aiRes.splice(+d.ax,1);return showAI()}
+ if(d.lq){const p=d.lq.split(":"),e=S.log[day][+p[0]];e.qty=Math.max(0,r1(e.qty+ +p[1]));save();return render()}
+ if(t.id==="aiadd"){aiRes.forEach(x=>put(x.name,x.v,x.qty,"Meal"));aiRes=null;tab="today";return render()}
+ if(t.id==="nf"){editFood=true;return render()}
+ if(t.id==="cx2"){editFood=false;return render()}
+ if(t.id==="sf"||t.id==="sl"){const n=document.getElementById("fn").value.trim();if(!n)return;const v={};document.querySelectorAll("[data-nv]").forEach(i=>v[i.dataset.nv]=parseFloat(i.value)||0);S.foods.push({name:n,serv:document.getElementById("fs").value||"1 serving",v});save();editFood=false;if(t.id==="sl"){put(n,v,1,"Meal");tab="today"}return render()}
+ if(d.sh!==undefined){const n=S.nutrients[+d.sh];n.show=!n.show;save();return render()}
+ if(d.rn!==undefined){if(confirmDel(+d.rn))return render();return}
+ if(t.id==="an"){const n=document.getElementById("cn").value.trim();if(!n)return;S.nutrients.push({id:"c"+Date.now(),name:n,unit:document.getElementById("cu").value.trim()||"g",target:parseFloat(document.getElementById("ct").value)||0,type:document.getElementById("cty").value,show:true});save();return render()}
+ if(t.id==="rs"){if(t.dataset.arm){S.nutrients=DEF.map(n=>({...n}));save();return render()}t.dataset.arm=1;t.textContent="Tap again to reset targets";return}
+});
+let aiRes=null;
+function showAI(){const box=document.getElementById("aio");if(!box)return;if(!aiRes||!aiRes.length){box.innerHTML="";return}
+ const sh=S.nutrients.filter(n=>n.show&&n.id!=="calories");const c=x=>Math.round((+x.v.calories||0)*x.qty);
+ box.innerHTML=aiRes.map((x,i)=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="row"><span>${esc(x.name)}</span><b>${c(x)} kcal</b></div><div class="mut">${sh.map(n=>esc(n.name)+" "+r1((+x.v[n.id]||0)*x.qty)).join(" · ")}</div><div class="row" style="margin-top:6px;justify-content:flex-start"><button data-aq="${i}:-0.5">−</button><input type="number" step="0.25" min="0" value="${x.qty}" data-aqi="${i}" style="width:80px;text-align:center"><button data-aq="${i}:0.5">+</button><button class="l" data-ax="${i}">Remove</button></div></div>`).join("")+`<div class="row" style="padding-top:8px"><b>Total</b><b>${aiRes.reduce((s,x)=>s+c(x),0)} kcal</b></div><button class="p" id="aiadd" style="width:100%;margin-top:8px">Add all to Today</button><button id="aisv" style="width:100%;margin-top:6px">Save as my foods (for offline use)</button><div class="mut" style="margin-top:6px">Estimates. Change servings to eat less or more.</div>`}
+function showAIold(){const box=document.getElementById("aio");if(!box)return;if(!aiRes||!aiRes.length){box.innerHTML="";return}
+ const sh=S.nutrients.filter(n=>n.show&&n.id!=="calories");
+ box.innerHTML=aiRes.map(x=>`<div style="padding:5px 0"><div class="row"><span>${esc(x.name)}</span><b>${Math.round(+x.v.calories||0)} kcal</b></div><div class="mut">${sh.map(n=>esc(n.name)+" "+r1(+x.v[n.id]||0)).join(" · ")}</div></div>`).join("")+`<div class="row" style="border-top:1px solid var(--line);padding-top:6px"><b>Total</b><b>${Math.round(aiRes.reduce((s,x)=>s+(+x.v.calories||0),0))} kcal</b></div><button class="p" id="aiadd" style="width:100%;margin-top:8px">Add all to Today</button><div class="mut" style="margin-top:6px">These are estimates. Check labels for exact values.</div>`}
+const STOP="a an of the and with glass cup cups katori bowl plate piece pieces pcs slice slices tbsp tsp small medium large big g gm ml gram grams one".split(" "),ALI={chapati:"roti",chapatti:"roti",phulka:"roti",chawal:"rice",doodh:"milk",anda:"egg",yogurt:"curd",daal:"dal","रोटी":"roti","दूध":"milk","अंडा":"egg"};
+function localCalc(txt){const all=S.foods.concat(BUILTIN),out=[];
+ txt.toLowerCase().split(/,|\n|;|\+|\band\b|और/).forEach(p=>{p=p.trim();if(!p)return;
+  const m=p.match(/(\d+\s*\/\s*\d+|\d*\.?\d+|½|¼)/),g=p.match(/(\d+)\s*(?:g|gm|gram|grams|ml)\b/);let n=1;
+  if(m){if(m[1]==="½")n=.5;else if(m[1]==="¼")n=.25;else if(m[1].includes("/")){const z=m[1].split("/");n=+z[0]/+z[1]}else n=+m[1]}
+  const tk=p.split(/[^a-z\u0900-\u097f]+/).filter(w=>w.length>1&&!STOP.includes(w)).map(w=>ALI[w]||w.replace(/s$/,""));
+  let best=null,bs=0;all.forEach(f=>{const nm=f.name.toLowerCase(),s=tk.filter(w=>nm.includes(w)).length;if(s>bs||(s===bs&&s>0&&best&&nm.length<best.name.length)){bs=s;best=f}});
+  if(!best)return;let q=n;if(g){const sm=best.serv.match(/(\d+)\s*(?:g|ml)/);q=sm?+g[1]/+sm[1]:1}
+  out.push({name:best.name+" ("+best.serv+")",v:best.v,qty:Math.max(.25,r1(q))})});return out}
+function offAI(txt,box){aiRes=localCalc(txt);if(aiRes.length){showAI();box.insertAdjacentHTML("afterbegin",'<div class="mut">AI isn’t available right now, so this uses the built-in food list.</div>')}else box.textContent="Couldn’t match those foods. Try the search box below or create a custom food."}
+const small=async f=>{try{const i=await createImageBitmap(f),k=Math.min(1,1024/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext("2d").drawImage(i,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(b=>r(b||f),"image/jpeg",.8))}catch(e){return f}};
+async function runAI(){const box=document.getElementById("aio"),txt=document.getElementById("aiq").value.trim();if(!txt)return;
+ box.textContent="Calculating...";
+ try{
+ const keys=S.nutrients.map(n=>n.id+" ("+n.name+", "+n.unit+")").join(", ");
+ const out=await ai("The user ate: \""+txt+"\". Estimate nutrition for each food item using typical portions (Indian or global foods). Return ONLY a JSON array. Each item: {\"name\":string,\"portion\":string,\"v\":{<nutrient id>:number}} using these nutrient ids: "+keys+". Use 0 if unknown. For drinks and soups include the volume in ml under fluid.");
+ aiRes=(Array.isArray(out)?out:[]).map(x=>({name:String(x.name||"Food")+(x.portion?" ("+String(x.portion)+")":""),v:x.v||{},qty:1}));
+ if(!aiRes.length){box.textContent="Could not understand. Try again.";return}
+ showAI()}catch(e){offAI(txt,box)}}
+function summary(){const days=[];for(let i=6;i>=0;i--){const x=new Date();x.setDate(x.getDate()-i);days.push(iso(x))}
+ const tot=(dk,id)=>(S.log[dk]||[]).reduce((s,e)=>s+(+e.v[id]||0)*e.qty,0);
+ const cal=S.nutrients.find(n=>n.id==="calories");const mx=Math.max(1,...days.map(d=>tot(d,"calories")),cal?cal.target:0);
+ let h=`<h1>Diet summary</h1><div class="card"><b>Calories, last 7 days</b><div style="display:flex;align-items:flex-end;gap:6px;height:150px;margin-top:10px">${days.map(d=>{const t=tot(d,"calories");return `<div style="flex:1;text-align:center"><div class="mut" style="font-size:11px">${Math.round(t)}</div><div style="height:${Math.round(t/mx*100)}px;background:var(--pri);border-radius:6px 6px 0 0;min-height:2px"></div><div class="mut" style="font-size:11px">${d.slice(8)}</div></div>`}).join("")}</div></div>`;
+ const used=days.filter(d=>(S.log[d]||[]).length);
+ h+=`<div class="card"><b>Daily average</b>`+S.nutrients.map(n=>{const a=used.length?used.reduce((s,d)=>s+tot(d,n.id),0)/used.length:0;const ov=n.type==="limit"&&n.target&&a>n.target;return `<div class="row" style="padding:5px 0"><span>${esc(n.name)}</span><span style="color:${ov?"var(--bad)":"inherit"}"><b>${r1(a)}</b> / ${n.target} ${esc(n.unit)}</span></div>`}).join("")+`<div class="mut">${used.length} day(s) with logs in the last 7</div></div>`;
+ const all=Object.keys(S.log).filter(k=>S.log[k].length).sort().reverse().slice(0,30);
+ h+=`<h2>History (saved days)</h2><div class="card">`+(all.length?all.map(k=>`<div class="row" style="padding:6px 0"><button class="l" data-day="${k}">${k}</button><b>${Math.round(tot(k,"calories"))} kcal</b></div>`).join(""):`<div class="mut">No days saved yet.</div>`)+`</div>`;
+ h+=`<h2>Backup</h2><div class="card"><div class="mut" style="margin-bottom:8px">Your data lives only on this phone. Save a backup now and then.</div><button class="p" id="exp" style="width:100%">Export backup</button><textarea id="bkt" rows="3" placeholder="Backup text appears here. To restore, paste it or choose a file, then tap Restore." style="width:100%;margin-top:8px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px;font:inherit"></textarea><input id="bkf" type="file" accept=".json,.txt" style="margin-top:8px"><button id="rst" style="width:100%;margin-top:8px">Restore from text</button><div id="bkm" class="mut" style="margin-top:6px"></div></div>`;
+ return h}
+function doExport(){const data=JSON.stringify(S),m=document.getElementById("bkm");document.getElementById("bkt").value=data;
+ try{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));a.download="nutrient-backup.json";document.body.appendChild(a);a.click();a.remove();m.textContent="Backup file saved. You can also copy the text above."}catch(e){m.textContent="Copy the text above and keep it safe."}}
+const R=(n,d,a)=>({n,d,v:Object.fromEntries(IDS.map((k,i)=>[k,a[i]]))});
+const RECIPES=[
+R("Moong dal cheela + mint chutney","Soak 1/2 cup moong dal, grind with ginger and chilli, make 2 thin pancakes on a tawa with little oil.",[180,9,22,6,4,200,260,130,0]),
+R("Vegetable poha","Rinse poha, saute onion, mustard, curry leaves and peas, mix in poha with lemon.",[250,5,40,8,2.5,300,200,90,0]),
+R("Lauki sabzi + 2 roti","Cook diced lauki with cumin, turmeric and tomato; serve with 2 phulka.",[290,9,48,6,7,260,420,170,0]),
+R("Dalia vegetable khichdi","Pressure cook dalia with carrot, beans and a little moong dal, cumin tempering.",[260,9,44,5,6,280,380,160,0]),
+R("Besan chilla with onion","Whisk besan with water, onion, ajwain; cook thin chillas.",[190,9,20,8,4,180,280,150,0]),
+R("Light curd rice","Mix cooked rice with fresh curd, mustard and curry leaf tempering, grated cucumber.",[210,6,36,4,1,140,170,120,0]),
+R("Idli sambar (3 idli)","Steam 3 idli; serve with vegetable sambar.",[290,10,52,4,5,520,520,200,0]),
+R("Paneer bhurji + 1 roti","Crumble 50 g paneer, cook with onion, tomato, turmeric; serve with 1 roti.",[300,16,19,18,3,260,230,260,0]),
+R("Cabbage-carrot sabzi + 2 roti","Stir fry shredded cabbage and carrot with mustard seeds; serve with 2 roti.",[270,8,46,6,7,240,380,150,0]),
+R("Egg white bhurji + toast","Scramble 3 egg whites with onion and green chilli; serve with 1 toast.",[160,14,18,3,2,330,220,100,0])];
+let recAI=[];
+function recipes(){const cal=S.nutrients.find(n=>n.id==="calories"),left=cal?Math.round(cal.target-total("calories")):0;
+ const fits=r=>S.nutrients.every(n=>n.type!=="limit"||!n.target||r.v[n.id]===undefined||total(n.id)+(+r.v[n.id]||0)<=n.target);
+ const sh=S.nutrients.filter(n=>n.show&&n.id!=="calories");
+ const card=(r,btn)=>{const x=r.i!==undefined?RX[r.i]:null;
+ const rows=S.nutrients.filter(n=>n.show).map(n=>{const a=+r.v[n.id]||0,t=total(n.id),T=n.target||1,p0=Math.min(100,t/T*100),pa=Math.max(0,Math.min(100-p0,a/T*100)),after=Math.round((t+a)/T*100),c=COL[S.nutrients.indexOf(n)%9],over=n.type==="limit"&&after>100;
+ return `<div style="margin:5px 0"><div class="row" style="font-size:13px"><span>${esc(n.name)} +${r1(a)}${esc(n.unit)}</span><span style="color:${over?"#d64545":c}"><b>${after}%</b> of goal</span></div><div class="bar" style="display:flex"><i style="width:${p0}%;background:${c}"></i><i style="width:${pa}%;background:${over?"#d64545":c};opacity:.45"></i></div></div>`}).join("");
+ const det=x?`<b>Ingredients</b><div>${esc(x[0])}</div><b>Steps</b><ol style="margin:4px 0;padding-left:20px">${x[1].map(s=>`<li>${esc(s)}</li>`).join("")}</ol>`:`<div style="white-space:pre-wrap">${esc(r.d)}</div>`;
+ return `<div class="card"><div class="row"><b>${esc(r.n)}</b><b>${Math.round(+r.v.calories||0)} kcal</b></div><div class="mut" style="font-size:12px">Solid = eaten so far · light = what this recipe adds</div>${rows}<details style="margin:8px 0;font-size:14px"><summary style="cursor:pointer;color:var(--pri);font-weight:600">How to cook</summary>${det}</details>${btn}</div>`};
+ const cardOld=(r,btn)=>`<div class="card"><div class="row"><b>${esc(r.n)}</b><b>${Math.round(+r.v.calories||0)} kcal</b></div><div class="mut">${sh.map(n=>esc(n.name)+" "+r1(+r.v[n.id]||0)).join(" · ")}</div><div style="margin:6px 0;font-size:14px">${esc(r.d)}</div>${btn}</div>`;
+ const L=RECIPES.map((r,i)=>({...r,i,ok:fits(r)})).sort((a,b)=>(b.ok-a.ok)||Math.abs(left-a.v.calories)-Math.abs(left-b.v.calories));
+ return `<h1>Recipe ideas</h1><div class="card"><b>${left>=0?left+" kcal left today":(-left)+" kcal over today"}</b><button class="p" id="rai" style="width:100%;margin-top:8px">✨ Suggest more with AI</button><div id="rao" class="mut" style="margin-top:6px"></div></div>`+recAI.map((r,i)=>card({n:r.name,d:r.desc,v:r.v},`<button class="p" data-rla="${i}">Log this</button>`)).join("")+L.map(r=>card(r,`<div class="row">${r.ok?`<span style="color:var(--ok)">Fits your limits today</span>`:`<span style="color:var(--warn)">May pass a limit today</span>`}<button class="p" data-rl="${r.i}">Log this</button></div>`)).join("")+`<div class="note">Values are approximate per serving.</div>`}
+async function runRec(){const m=document.getElementById("rao");m.textContent="Thinking...";
+ try{
+ const cal=S.nutrients.find(n=>n.id==="calories"),left=cal?Math.round(cal.target-total("calories")):500;
+ const rem=S.nutrients.map(n=>n.id+" ("+n.name+", "+n.unit+"): "+(n.type==="limit"?"limit left ":"goal left ")+r1(n.target-total(n.id))).join("; ");
+ const out=await ai("Suggest 4 simple Indian home-cooked recipes (vegetarian unless meat is essential) for one meal of about "+Math.max(100,left)+" kcal that stay within these remaining daily amounts: "+rem+". Return ONLY a JSON array. Each item: {\"name\":string,\"desc\":string with ingredients (with quantities) then numbered cooking steps, under 700 characters,\"v\":{<nutrient id>:number per serving}}. Nutrient ids: "+S.nutrients.map(n=>n.id).join(", ")+".");
+ recAI=(Array.isArray(out)?out:[]).map(x=>({name:String(x.name||"Recipe"),desc:String(x.desc||""),v:x.v||{}}));render()}catch(e){m.textContent=e.message==="nokey"?"Add a free Gemini key in Targets to use AI suggestions. The recipes below work without it.":"AI unavailable right now. Use the recipes below."}}
+const b64=async f=>{const b=await small(f);return await new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result.split(",")[1]);x.readAsDataURL(b)})};
+async function ai(p,img){const k=localStorage.getItem("ntkey");if(!k)throw new Error("nokey");const parts=[{text:p}];if(img)parts.push({inline_data:{mime_type:"image/jpeg",data:img}});
+ const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key="+encodeURIComponent(k),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts}],generationConfig:{responseMimeType:"application/json"}})});
+ if(!r.ok)throw new Error("http"+r.status);const j=await r.json();return JSON.parse(j.candidates[0].content.parts.map(x=>x.text||"").join("").replace(/```json|```/g,"").trim())}
+let camS=null,camT=null;
+function closeCam(){clearInterval(camT);if(camS)camS.getTracks().forEach(t=>t.stop());camS=null;const o=document.getElementById("camo");if(o)o.remove()}
+async function snap(){const v=document.getElementById("camv");if(!v||!v.videoWidth)return;const c=document.createElement("canvas");c.width=v.videoWidth;c.height=v.videoHeight;c.getContext("2d").drawImage(v,0,0);const b=await new Promise(r=>c.toBlob(r,"image/jpeg",.85));closeCam();runPhoto(b)}
+async function openCam(){if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){document.getElementById("aph").click();return}
+ const o=document.createElement("div");o.id="camo";o.style.cssText="position:fixed;inset:0;z-index:99;background:#000;display:flex;flex-direction:column";
+ o.innerHTML='<div style="position:absolute;top:12px;left:0;right:0;text-align:center;color:#fff;font-size:14px;z-index:2">Point at your meal, then tap Capture. Barcodes scan automatically.</div><video id="camv" playsinline autoplay muted style="flex:1;min-height:0;width:100%;object-fit:cover"></video><div style="padding:14px;display:flex;gap:10px;background:#111"><button id="camx" style="flex:1;padding:14px">Close</button><button id="camg" style="flex:1;padding:14px">Gallery</button><button id="cams" class="p" style="flex:2;padding:14px">Capture</button></div>';
+ document.body.appendChild(o);
+ try{camS=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});const v=document.getElementById("camv");v.srcObject=camS;await v.play().catch(()=>{});
+  if("BarcodeDetector" in window){const bd=new BarcodeDetector();camT=setInterval(async()=>{try{if((await bd.detect(v)).length)snap()}catch(e){}},700)}
+ }catch(e){closeCam();alert("Camera isn\u2019t available here. Pick a photo instead.");document.getElementById("aph").click()}}
+async function runPhoto(f){const box=document.getElementById("aio");box.textContent="Looking at your photo...";
+ try{if("BarcodeDetector" in window){try{const c=await new BarcodeDetector().detect(await createImageBitmap(f));if(c.length){const r=await fetch("https://world.openfoodfacts.org/api/v2/product/"+encodeURIComponent(c[0].rawValue)+".json?fields=product_name,nutriments"),p=(await r.json()).product;if(p&&p.nutriments){const n=p.nutriments,g=k=>+n[k+"_100g"]||0;aiRes=[{name:(p.product_name||"Packaged food")+" (100 g)",qty:1,v:{calories:g("energy-kcal"),protein:g("proteins"),carbs:g("carbohydrates"),fat:g("fat"),fiber:g("fiber"),sodium:g("sodium")*1000,potassium:g("potassium")*1000,phosphorus:g("phosphorus")*1000,fluid:0}}];return showAI()}}}catch(e){}}
+ const keys=S.nutrients.map(n=>n.id+" ("+n.name+", "+n.unit+")").join(", ");
+ const out=await ai("Identify each food in this photo and estimate a typical portion (Indian foods are common). Return ONLY a JSON array. Each item: {\"name\":string,\"portion\":string,\"v\":{<nutrient id>:number}} using these nutrient ids: "+keys+". Use 0 if unknown. For drinks include ml under fluid.",await b64(f));
+ aiRes=(Array.isArray(out)?out:[]).map(x=>({name:String(x.name||"Food")+(x.portion?" ("+String(x.portion)+")":""),v:x.v||{},qty:1}));
+ if(!aiRes.length){box.textContent="Could not see any food. Try a clearer photo.";return}
+ showAI()}catch(e){box.textContent=e.message==="nokey"?"No barcode found. For meal-photo scan, add a free Gemini key in Targets, or type your meal above and tap Calculate.":"Photo scan failed ("+e.message+"). Check internet and your key, or type the meal above."}}
+const COL=["#e8743b","#3b8ea5","#7b5ea7","#d9a21b","#4a9d5a","#c0504a","#2f6fb5","#b5528c","#2a9d8f"];
+function ring(p,c,sz,sw,txt,tr){const r=(sz-sw)/2,C=2*Math.PI*r,f=Math.min(1,Math.max(0,p))*C,m=sz/2;return `<svg width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" style="max-width:100%"><circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="${tr||"var(--chip)"}" stroke-width="${sw}"/><circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${f} ${C}" transform="rotate(-90 ${m} ${m})"/><text x="${m}" y="${m}" text-anchor="middle" dominant-baseline="central" fill="currentColor" font-size="${sz>120?34:17}" font-weight="700">${txt}</text></svg>`}
+function dash(){const cal=S.nutrients.find(n=>n.id==="calories");let h="";
+ if(cal){const t=total("calories"),p=cal.target?t/cal.target:0,left=Math.round(cal.target-t);
+ h+=`<div class="card" style="background:linear-gradient(135deg,#ff9a5a,#ff4f81);color:#fff;text-align:center;border:0"><div style="font-weight:700;letter-spacing:.5px">⚡ ENERGY TODAY</div><div style="margin:8px 0">${ring(p,"#fff",170,16,Math.round(p*100)+"%","rgba(255,255,255,.3)")}</div><div style="font-size:20px;font-weight:700">${Math.round(t)} / ${cal.target} ${esc(cal.unit)}</div><div>${left>=0?left+" "+esc(cal.unit)+" left to reach your goal":"Over by "+(-left)+" "+esc(cal.unit)}</div></div>`}
+ const lim=S.nutrients.filter(n=>n.type==="limit"&&n.target),good=lim.filter(n=>total(n.id)<=n.target).length,gl=S.nutrients.filter(n=>n.type==="goal"&&n.target),gd=gl.filter(n=>total(n.id)>=n.target).length;
+ h+=`<div class="card" style="background:linear-gradient(90deg,#3b8ea5,#4a9d5a);color:#fff;border:0;text-align:center"><b>${good} of ${lim.length}</b> limits in range 💪 · <b>${gd} of ${gl.length}</b> goals reached 🎯</div>`;
+ h+=`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0">`+S.nutrients.filter(n=>n.show&&n.id!=="calories").map(n=>{const t=total(n.id),p=n.target?t/n.target:0,over=n.type==="limit"&&p>1,c=over?"#d64545":COL[S.nutrients.indexOf(n)%9];
+ return `<div class="card" style="text-align:center;margin:0;padding:10px;border-top:4px solid ${c}">${ring(p,c,84,9,Math.round(p*100)+"%")}<div style="font-weight:700;font-size:14px">${esc(n.name)}</div><div class="mut" style="font-size:12px">${r1(t)} / ${n.target} ${esc(n.unit)}</div><div style="font-size:12px;font-weight:600;color:${c}">${over?"Over by "+r1(t-n.target):n.type==="limit"?r1(n.target-t)+" left":p>=1?"Goal achieved 🎉":r1(n.target-t)+" to go"}</div></div>`}).join("")+`</div>`;
+ return h}
+const RX=[
+["1/2 cup moong dal (soaked 4 hrs), 1 green chilli, 1 inch ginger, 1/2 tsp cumin, pinch of salt, 1 tsp oil, mint and coriander for chutney",["Drain the soaked dal and grind with chilli, ginger, cumin and a little water into a smooth batter.","Add a pinch of salt (keep it very low if sodium is a limit).","Heat a tawa and spread one ladle of batter thin.","Drizzle a few drops of oil and cook both sides until golden.","Serve with mint-coriander chutney."]],
+["1 cup poha, 1/2 onion, handful of peas, 1 tsp oil, mustard seeds, curry leaves, turmeric, lemon juice",["Rinse poha in a sieve and let it soften for 5 minutes.","Heat oil, add mustard seeds and curry leaves.","Add onion and peas, cook until soft.","Add turmeric and poha, mix gently for 2 minutes.","Finish with lemon juice."]],
+["1 cup diced lauki, 1 tomato, 1/2 tsp cumin, turmeric, 1 tsp oil, 2 phulka rotis",["Heat oil and crackle the cumin.","Add tomato and turmeric, cook 2 minutes.","Add lauki and 2 tbsp water, cover and cook 10 minutes until soft.","Serve with hot phulka."]],
+["1/2 cup dalia, 2 tbsp moong dal, chopped carrot and beans, 1/2 tsp cumin, 1 tsp oil, turmeric",["Wash dalia and dal together.","Heat oil in a cooker, add cumin and vegetables.","Add dalia, dal, turmeric and 2.5 cups water.","Pressure cook for 3 whistles.","Let the steam release and serve warm."]],
+["1/2 cup besan, 1 small onion, 1/4 tsp ajwain, green chilli, water, 1 tsp oil",["Whisk besan with water into a smooth runny batter.","Add chopped onion, ajwain and chilli.","Spread on a hot tawa with a few drops of oil.","Cook both sides until crisp."]],
+["1/2 cup cooked rice, 1/2 cup fresh curd, grated cucumber, mustard seeds, curry leaves, 1/2 tsp oil",["Mash the rice lightly and let it cool.","Mix in curd and cucumber.","Heat oil, crackle mustard seeds and curry leaves.","Pour over the curd rice and mix."]],
+["3 idli, 1/2 cup sambar (dal with vegetables)",["Steam idli batter in an idli stand for 10 to 12 minutes.","Cook toor dal with drumstick, carrot and tomato, then add sambar spices.","Serve the idli hot with sambar."]],
+["50 g paneer, 1/2 onion, 1 tomato, turmeric, 1 tsp oil, 1 roti",["Crumble the paneer.","Saute onion and tomato in oil with turmeric.","Add paneer and cook 3 minutes.","Serve with roti."]],
+["1 cup shredded cabbage, 1/2 carrot, mustard seeds, 1 tsp oil, 2 rotis",["Heat oil and crackle mustard seeds.","Add carrot, then cabbage.","Cook uncovered 6 to 8 minutes until tender.","Serve with rotis."]],
+["3 egg whites, 1/2 onion, green chilli, 1 tsp oil, 1 slice toast",["Beat the egg whites lightly.","Saute onion and chilli in oil.","Pour in the egg whites and scramble 2 minutes.","Serve with toast."]]];
+function confirmDel(i){const b=document.querySelector(`[data-rn="${i}"]`);if(!b.dataset.arm){b.dataset.arm=1;b.textContent="Tap again";return false}S.nutrients.splice(i,1);save();return true}
+document.addEventListener("change",ev=>{const d=ev.target.dataset;
+ if(d.tg!==undefined){S.nutrients[+d.tg].target=parseFloat(ev.target.value)||0;save()}
+ if(d.ty!==undefined){S.nutrients[+d.ty].type=ev.target.value;save()}
+ if(d.lqi!==undefined){S.log[day][+d.lqi].qty=Math.max(0,parseFloat(ev.target.value)||0);save();render()}
+ if(d.aqi!==undefined){aiRes[+d.aqi].qty=Math.max(0,parseFloat(ev.target.value)||0);showAI()}
+ if(ev.target.id==="aph"){const f=ev.target.files[0];if(f){runPhoto(f);ev.target.value=""}}
+ if(ev.target.id==="bkf"){const f=ev.target.files[0];if(f){const r=new FileReader();r.onload=()=>{document.getElementById("bkt").value=r.result};r.readAsText(f)}}});
+render();
+idbGet().then(r=>{if(!r)return;try{const o=JSON.parse(r);if((o.ts||0)>(S.ts||0)){S=o;S.foods=S.foods||[];S.log=S.log||{};render()}}catch(e){}});
+if(window._seeded)save();
+if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+</script></body></html>
